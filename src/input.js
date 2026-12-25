@@ -2,6 +2,7 @@
 // getInput() returns the kart.input shape; `item` is edge-triggered (true for one frame per press).
 // consumePressed(action) returns true exactly once per press (keyboard or gamepad).
 import { KEYS } from './config.js';
+import { withPhone } from './phone.js';
 
 // Extra UI actions (menus may use these); gameplay actions come from KEYS.
 const EXTRA_KEYS = {
@@ -116,6 +117,7 @@ export class InputController {
     try { pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null; } catch { pads = null; }
     let pad = null;
     if (pads) for (const p of pads) { if (p && p.connected !== false) { pad = p; break; } }
+    pad = withPhone(pad);
     this.gamepadConnected = !!pad;
     const held = this.gpHeld;
     for (const a in GP_ACTIONS) held[a] = false;
@@ -133,8 +135,9 @@ export class InputController {
       this.gpBrake = Math.max(btn(GP.B) > 0.5 ? 1 : 0, btn(GP.LT));
       const ax = pad.axes?.[0] ?? 0;
       const ay = pad.axes?.[1] ?? 0;
-      if (Math.abs(ax) > STICK_DEADZONE) {
-        this.gpSteer = Math.sign(ax) * Math.min(1, (Math.abs(ax) - STICK_DEADZONE) / (1 - STICK_DEADZONE));
+      const dead = pad.deadzone ?? STICK_DEADZONE;
+      if (Math.abs(ax) > dead) {
+        this.gpSteer = Math.sign(ax) * Math.min(1, (Math.abs(ax) - dead) / (1 - dead));
       }
       if (held.left) this.gpSteer = -1;
       if (held.right) this.gpSteer = 1;

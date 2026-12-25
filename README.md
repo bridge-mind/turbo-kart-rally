@@ -14,7 +14,7 @@ The whole game was produced by five Claude Opus 5.5 sub-agents working in parall
 
 ## Play
 
-Open **https://bridge-mind.github.io/turbo-kart-rally/** in a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari). Click or press Enter on the title screen, choose one of eight racers, pick a class (50cc, 100cc or 150cc) and a lap count, then hit RACE!. A keyboard or a gamepad works.
+Open **https://bridge-mind.github.io/turbo-kart-rally/** in a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari). Click or press Enter on the title screen, choose one of eight racers, pick a class (50cc, 100cc or 150cc) and a lap count, then hit RACE!. A keyboard or a gamepad works, or [your phone](#phone-controller).
 
 Race seven AI drivers around Palm Cove Circuit. Drift through corners and release for a mini-turbo. Grab item boxes and fire shells, drop bananas, pop mushrooms, or call down lightning on the field.
 
@@ -51,18 +51,26 @@ The orchestrating agent wrote an architecture contract first ([ARCHITECTURE.md](
 
 ## Controls
 
-| Action | Keyboard | Gamepad |
-| --- | --- | --- |
-| Accelerate | W or Up | A or right trigger |
-| Brake / reverse | S or Down | B or left trigger |
-| Steer | A and D, or Left and Right | Left stick |
-| Hop / drift | Space | RB or X |
-| Use item | E, X or Left Shift | LB or Y |
-| Look back | C | Click either stick |
-| Pause | Esc or P | Start |
-| Mute | M | |
+| Action | Keyboard | Gamepad | Phone |
+| --- | --- | --- | --- |
+| Accelerate | W or Up | A or right trigger | GAS |
+| Brake / reverse | S or Down | B or left trigger | BRAKE |
+| Steer | A and D, or Left and Right | Left stick | Stick |
+| Hop / drift | Space | RB or X | R or DRIFT |
+| Use item | E, X or Left Shift | LB or Y | L or ITEM |
+| Look back | C | Click either stick | SELECT (REAR) |
+| Pause | Esc or P | Start | START (PAUSE) |
+| Mute | M | | |
 
 Hold drift through a corner. Sparks turn blue, then orange, then purple. Release for a bigger boost the longer you held it. Hold accelerate as the countdown reaches GO for a rocket start.
+
+## Phone controller
+
+For driving on a TV without a gamepad. Choose PHONE CONTROLLER on the racer screen, press CONNECT and scan the code with your phone. Steer with the left thumb, hold GAS with the right, and drift (R) or use an item (L) with your index fingers. With one thumb, roll from GAS onto DRIFT or ITEM and the gas stays on. If the phone drops out, the race pauses, and the same phone page can take its seat back for five minutes.
+
+This is optional. Nothing is loaded for it until you press CONNECT: `src/phone.js` then imports the [Controller+ SDK](https://github.com/controller-plus/sdk) from controller.plus, an outside service, and opens a private room there for one phone. That hosted copy changes when its makers release. To pin a version, serve the SDK's `src/` folder with its license and point the `SDK` constant at it.
+
+`node --test dev/phone.test.mjs` checks the phone input without a browser or network.
 
 ## Run it locally
 
@@ -91,6 +99,7 @@ turbo-kart-rally/
 │   ├── kart.js           kart physics
 │   ├── ai.js             AI drivers
 │   ├── input.js          keyboard and gamepad
+│   ├── phone.js          optional phone controller
 │   ├── items.js          item boxes, roulette, items
 │   ├── effects.js        particles and bursts
 │   ├── models.js         karts, drivers, item models, portraits

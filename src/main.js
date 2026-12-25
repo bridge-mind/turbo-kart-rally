@@ -351,6 +351,7 @@ function resume() {
   clock.getDelta();
 }
 
+bus.on('phone:lost', () => pause()); // never leave the kart without its driver
 bus.on('race:go', () => {
   if (state === 'countdown' || (state === 'paused' && prevState === 'countdown')) {
     if (state === 'paused') prevState = 'racing'; else setState('racing');
