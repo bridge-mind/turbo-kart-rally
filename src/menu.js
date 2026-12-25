@@ -1,6 +1,7 @@
-// Title screen, character select (with difficulty / laps options + controls help), pause menu, gamepad navigation.
+// Title screen, character select (with difficulty / laps options + controls help), pause menu, phone pairing, gamepad navigation.
 import { bus } from './events.js';
 import { CHARACTERS, GAME_TITLE } from './config.js';
+import { phone, withPhone } from './phone.js';
 
 const hex = (c) => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 const DIFFS = ['easy', 'normal', 'hard'];
@@ -27,11 +28,15 @@ const CONTROLS_HTML = `
   <div class="ctl"><span class="kc wide">ESC</span><span class="kc">P</span> Pause</div>
   <div class="ctl"><span class="kc">M</span> Mute</div>`;
 
+const PHONE_INFO = 'Pairing runs on controller.plus, a service outside this game. CONNECT loads its code into this page and opens a private room, '
+  + 'which carries your button presses and player name. Its phone page also counts joins and play time. '
+  + 'Nothing is loaded or sent until you press CONNECT. END SESSION closes the room.';
+
 export class Menu {
   constructor(uiRoot, handlers = {}) {
     this.uiRoot = uiRoot;
     this.h = handlers; // { onStart({characterIndex, difficulty, laps}), onResume, onRestart, onQuit }
-    this.screen = null; // 'title' | 'select' | 'pause' | null
+    this.screen = null; // 'title' | 'select' | 'pause' | 'phone' | null
     this.portraitFn = null;
     this.charIndex = 0;
     this.diffIndex = 1;
@@ -51,6 +56,7 @@ export class Menu {
     this._buildTitle();
     this._buildSelect();
     this._buildPause();
+    this._buildPhone();
     this._buildLoading();
 
     this._onKey = (e) => this._key(e);
@@ -99,7 +105,7 @@ export class Menu {
   _buildSelect() {
     const s = this.selectEl = el('div', 'screen select-screen', this.uiRoot);
     s.innerHTML = `
-      <div class="sel-header"><div class="sel-title">CHOOSE YOUR RACER</div><div class="sel-back">ESC · BACK</div></div>
+      <div class="sel-header"><div class="sel-title">CHOOSE YOUR RACER</div><button class="btn phone-btn">PHONE CONTROLLER</button><div class="sel-back">ESC · BACK</div></div>
       <div class="sel-body">
         <div class="sel-grid"></div>
         <div class="sel-side">
@@ -142,7 +148,7 @@ export class Menu {
       kartLbl: s.querySelector('.pv-kart-lbl'),
       stats: s.querySelector('.pv-stats'),
     };
-    this.optEls = [...s.querySelectorAll('.opts [data-i]')];
+    this.optEls = [...s.querySelectorAll('.opts [data-i]'), s.querySelector('.phone-btn')];
     this.optEls.forEach((o, i) => {
       o.addEventListener('mouseenter', () => { if (this.screen === 'select') { this.zone = 'opts'; this.optIndex = i; this._refreshFocus(); } });
       if (i < 2) {
@@ -150,7 +156,7 @@ export class Menu {
         o.querySelector('.r').addEventListener('click', (e) => { e.stopPropagation(); this.zone = 'opts'; this.optIndex = i; this._changeOpt(1); });
         o.querySelector('.opt-val').addEventListener('click', () => { this.zone = 'opts'; this.optIndex = i; this._changeOpt(1); });
       } else {
-        o.addEventListener('click', () => this._start());
+        o.addEventListener('click', () => (i === 2 ? this._start() : this._toPhone()));
       }
     });
     s.querySelector('.sel-back').addEventListener('click', () => this._toTitle());
@@ -163,16 +169,42 @@ export class Menu {
     p.innerHTML = `
       <div class="pause-panel">
         <div class="pause-title">PAUSED</div>
+        <div class="phone-note"></div>
         <button class="btn" data-a="resume">RESUME</button>
         <button class="btn" data-a="restart">RESTART</button>
         <button class="btn" data-a="quit">QUIT TO MENU</button>
+        <button class="btn" data-a="phone">PHONE CONTROLLER</button>
         <div class="controls-help compact">${CONTROLS_HTML}</div>
       </div>`;
     this.pauseBtns = [...p.querySelectorAll('.btn')];
     this.pauseBtns.forEach((b, i) => {
-      b.addEventListener('mouseenter', () => { if (this.pauseIndex !== i) { this.pauseIndex = i; this._refreshPause(); bus.emit('ui:move'); } });
+      // With a phone, a mouse left resting on a button must not take the highlight (clicks still work).
+      b.addEventListener('mouseenter', () => { if (this.pauseIndex !== i && !phone.player) { this.pauseIndex = i; this._refreshPause(); bus.emit('ui:move'); } });
       b.addEventListener('click', () => this._pauseAct(b.dataset.a));
     });
+  }
+
+  _buildPhone() {
+    const p = this.phoneEl = el('div', 'screen pause-screen phone-screen', this.uiRoot);
+    p.innerHTML = `
+      <div class="pause-panel">
+        <div class="pause-title">PHONE CONTROLLER</div>
+        <img class="phone-qr" alt="QR code for your phone">
+        <div class="phone-head" role="status"></div>
+        <div class="phone-text"></div>
+        <div class="phone-code"></div>
+        <button class="btn"></button>
+        <button class="btn"></button>
+      </div>`;
+    this.phoneIndex = 0;
+    this.phoneBtns = [...p.querySelectorAll('.btn')];
+    this.phoneBtns.forEach((b, i) => {
+      // Only a real move picks a button: one that appears under a resting pointer must not take the phone's SELECT.
+      b.addEventListener('mousemove', (e) => { if (this.phoneIndex !== i && (e.movementX || e.movementY)) { this.phoneIndex = i; this._refreshPhone(); bus.emit('ui:move'); } });
+      b.addEventListener('click', (e) => { if (e.detail < 2) this._phoneAct(b.textContent); }); // a double-click must not connect or cancel
+    });
+    this._offPhone = bus.on('phone:status', () => this._refreshPhone());
+    this._refreshPhone();
   }
 
   _buildLoading() {
@@ -181,7 +213,7 @@ export class Menu {
 
   // ------------------------------------------------------------------ screens
   _showOnly(elm) {
-    for (const s of [this.titleEl, this.selectEl, this.pauseEl, this.loadingEl]) s.classList.toggle('active', s === elm);
+    for (const s of [this.titleEl, this.selectEl, this.pauseEl, this.phoneEl, this.loadingEl]) s.classList.toggle('active', s === elm);
   }
   showTitle() { this.screen = 'title'; this._showOnly(this.titleEl); }
   showSelect() {
@@ -270,6 +302,48 @@ export class Menu {
     if (a === 'resume') this.h.onResume && this.h.onResume();
     else if (a === 'restart') this.h.onRestart && this.h.onRestart();
     else if (a === 'quit') this.h.onQuit && this.h.onQuit();
+    else if (a === 'phone') this._toPhone();
+  }
+
+  // ------------------------------------------------------------------ phone controller
+  _toPhone() { bus.emit('ui:confirm'); this.screen = 'phone'; this.phoneIndex = 0; this._refreshPhone(); this._showOnly(this.phoneEl); }
+  _leavePhone() {
+    bus.emit('ui:back');
+    if (!phone.player) phone.end(); // nobody joined: close the room
+    if (this.gameState === 'paused') { this.showPause(); return; }
+    this.showSelect();
+    this.zone = 'opts'; this.optIndex = 2; this._refreshFocus();
+  }
+  _phoneAct(label) {
+    if (this.screen !== 'phone') return;
+    if (label === 'CONNECT' || label === 'TRY AGAIN') { bus.emit('ui:confirm'); phone.connect(); }
+    else if (label === 'END SESSION') { bus.emit('ui:back'); phone.end(); }
+    else this._leavePhone();
+  }
+  _refreshPhone() {
+    const { status, room, player, message } = phone;
+    const code = (status === 'waiting' && room.joinCode) || '', who = player ? `${player.name.toUpperCase()} · PLAYER 1` : 'NO PHONE YET';
+    const [head, text, ...labels] = {
+      off: ['DRIVE WITH YOUR PHONE', PHONE_INFO, 'CONNECT', 'BACK'],
+      connecting: ['CONNECTING…', 'Asking controller.plus for a private room.', 'CANCEL'],
+      waiting: ['SCAN WITH YOUR PHONE CAMERA', code && 'No camera? On controller.plus, press ENTER CODE and type', 'CANCEL'],
+      paired: [who, 'Phone connected. It works the menus too.', 'CONTINUE', 'END SESSION'],
+      away: [who, 'Phone disconnected. Reopen its controller page to take this seat again.', 'BACK', 'END SESSION'],
+      offline: [who, 'Lost the connection to controller.plus. Reconnecting…', 'BACK', 'END SESSION'],
+      error: ['NOT CONNECTED', message, 'TRY AGAIN', 'BACK'],
+    }[status];
+    const part = (name) => this.phoneEl.querySelector('.phone-' + name), qr = part('qr');
+    qr.hidden = status !== 'waiting' || !room.qrSVG;
+    if (!qr.hidden) qr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(room.qrSVG);
+    part('head').textContent = head;
+    part('text').textContent = text;
+    part('code').textContent = code;
+    if (this.phoneBtns[0].textContent !== labels[0]) this.phoneIndex = 0;
+    this.phoneBtns.forEach((b, i) => { b.hidden = !labels[i]; b.textContent = labels[i] || ''; b.classList.toggle('focus', i === this.phoneIndex); });
+    this.optEls[3].textContent = status === 'paired' ? 'PHONE CONNECTED' : 'PHONE CONTROLLER';
+    // The pause menu mentions the phone only once the player has used it.
+    this.pauseBtns[3].hidden = status === 'off';
+    this.pauseEl.querySelector('.phone-note').textContent = { off: '', waiting: 'No phone connected. PHONE CONTROLLER shows the code to scan.' }[status] ?? text;
   }
 
   // ------------------------------------------------------------------ input
@@ -302,27 +376,40 @@ export class Menu {
         if (up) {
           if (this.optIndex === 0) { this.zone = 'grid'; } else this.optIndex--;
           bus.emit('ui:move'); this._refreshFocus();
-        } else if (down) { this.optIndex = Math.min(2, this.optIndex + 1); bus.emit('ui:move'); this._refreshFocus(); }
+        } else if (down) { this.optIndex = (this.optIndex + 1) % 4; bus.emit('ui:move'); this._refreshFocus(); }
         else if (left) {
-          if (this.optIndex === 2) { this.zone = 'grid'; bus.emit('ui:move'); this._refreshFocus(); } else this._changeOpt(-1);
+          if (this.optIndex >= 2) { this.zone = 'grid'; bus.emit('ui:move'); this._refreshFocus(); } else this._changeOpt(-1);
         } else if (right) { if (this.optIndex < 2) this._changeOpt(1); }
-        else if (isEnter && !e.repeat) { if (this.optIndex === 2) this._start(); else this._changeOpt(1); }
+        else if (isEnter && !e.repeat) { if (this.optIndex === 2) this._start(); else if (this.optIndex === 3) this._toPhone(); else this._changeOpt(1); }
       }
       return;
     }
     if (this.screen === 'pause') {
-      if (c === 'ArrowUp' || c === 'KeyW') { this.pauseIndex = (this.pauseIndex + 2) % 3; this._refreshPause(); bus.emit('ui:move'); e.preventDefault(); }
-      else if (c === 'ArrowDown' || c === 'KeyS') { this.pauseIndex = (this.pauseIndex + 1) % 3; this._refreshPause(); bus.emit('ui:move'); e.preventDefault(); }
+      const n = this.pauseBtns.filter((b) => !b.hidden).length;
+      if (c === 'ArrowUp' || c === 'KeyW') { this.pauseIndex = (this.pauseIndex + n - 1) % n; this._refreshPause(); bus.emit('ui:move'); e.preventDefault(); }
+      else if (c === 'ArrowDown' || c === 'KeyS') { this.pauseIndex = (this.pauseIndex + 1) % n; this._refreshPause(); bus.emit('ui:move'); e.preventDefault(); }
       else if (isEnter && !e.repeat) { e.preventDefault(); this._pauseAct(this.pauseBtns[this.pauseIndex].dataset.a); }
+      return;
+    }
+    if (this.screen === 'phone') {
+      const back = c === 'Escape' || c === 'Backspace' || c === 'KeyP', move = /^(Arrow.*|Key[WASD])$/.test(c);
+      if (!back && !move && !isEnter) return;
+      e.preventDefault(); e.stopImmediatePropagation(); // main.js would also resume a paused race
+      if (e.repeat) return;
+      if (back) this._leavePhone();
+      else if (isEnter) this._phoneAct(this.phoneBtns[this.phoneIndex].textContent);
+      else if (!this.phoneBtns[1].hidden) { this.phoneIndex ^= 1; bus.emit('ui:move'); this._refreshPhone(); }
     }
   }
 
   /** Poll gamepads; translate to synthetic key presses for menus (and Start -> Escape for pause). */
   update(dt, gameState) {
     this.gameState = gameState;
+    phone.show(this.screen === 'phone' ? 'menu' : gameState);
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp = null;
     for (const p of pads || []) if (p && p.connected) { gp = p; break; }
+    gp = withPhone(gp);
     if (!gp) return;
     const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
@@ -331,8 +418,9 @@ export class Menu {
       a: b(0), b: b(1), start: b(9),
     };
     const prev = this._pad.prev;
-    const inMenu = this.screen === 'title' || this.screen === 'select' || this.screen === 'pause' || gameState === 'results';
-    const fire = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
+    const inMenu = this.screen === 'title' || this.screen === 'select' || this.screen === 'pause' || this.screen === 'phone' || gameState === 'results';
+    // A full press: with only a keydown, InputController would keep the arrow held into the race.
+    const fire = (code) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
     if (inMenu) {
       const dirs = [['up', 'ArrowUp'], ['down', 'ArrowDown'], ['left', 'ArrowLeft'], ['right', 'ArrowRight']];
       let held = null;
@@ -351,6 +439,7 @@ export class Menu {
 
   dispose() {
     window.removeEventListener('keydown', this._onKey);
-    for (const s of [this.titleEl, this.selectEl, this.pauseEl, this.loadingEl]) s.remove();
+    this._offPhone();
+    for (const s of [this.titleEl, this.selectEl, this.pauseEl, this.phoneEl, this.loadingEl]) s.remove();
   }
 }

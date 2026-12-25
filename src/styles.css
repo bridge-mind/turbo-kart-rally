@@ -242,6 +242,19 @@ button { font: inherit; color: inherit; }
 .pause-panel .btn { width: 300px; }
 .controls-help.compact { max-width: 440px; font-size: 12px; margin-top: 8px; }
 
+/* ---- phone controller */
+.phone-btn { min-width: 0; margin: 0 14px 0 auto; padding: 8px 18px; font-size: 18px; }
+.pause-panel { max-height: 100vh; overflow-y: auto; }
+.pause-panel [data-a=phone] { padding: 12px 0; }
+.phone-screen .pause-panel { width: min(600px, 94vw); gap: 10px; }
+.phone-screen .pause-title { font-size: 44px; line-height: 1; }
+.phone-qr { width: min(40vh, 76vw); padding: 8px; border-radius: 14px; background: #fff; }
+.phone-head { max-width: 100%; overflow-wrap: anywhere; font-family: var(--display); font-size: 28px; text-align: center; }
+.phone-text, .phone-note { max-width: 520px; font-weight: 800; font-size: 17px; line-height: 1.35; text-align: center; }
+.phone-text { margin-bottom: 6px; text-wrap: balance; }
+.phone-code { font-family: var(--display); font-size: 38px; line-height: 1; letter-spacing: 8px; text-indent: 8px; margin-bottom: 8px; color: var(--gold); }
+.phone-text:empty, .phone-code:empty, .phone-note:empty { display: none; }
+
 /* ---- intro card */
 .intro-card {
   position: absolute; left: 0; bottom: 14vh; padding: 16px 60px 16px 40px; opacity: 0;

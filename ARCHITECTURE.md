@@ -16,7 +16,8 @@ A kart racer in the spirit of Mario Kart, built with **Three.js r170** as native
 - `input.steer`: **+1 = turn toward driver's right**, −1 = left.
 - Shared tuning lives in `src/config.js` (`PHYSICS`, `RACE`, `CHARACTERS`, `ITEMS`, `DIFFICULTY`, `KEYS`). Import; don't duplicate.
 - Cross-system notifications go through `bus` from `src/events.js` (`bus.on(name, fn)`, `bus.emit(name, data)`).
-- Only import `three` and `three/addons/...`. No other dependencies.
+- Only import `three` and `three/addons/...`. No other dependencies. One exception: `src/phone.js` imports the Controller+ SDK
+  from controller.plus, and only after the player presses CONNECT.
 - Every module must be robust: no throwing in the frame loop; guard against missing optional fields.
 - Dispose of anything you create when `dispose()` is called (race restart creates a fresh world).
 
@@ -214,3 +215,4 @@ race:countdown {n} · race:go · race:lap {kart, lap} · race:finalLap · race:f
 kart:driftStart · kart:driftLevel · kart:driftEnd · kart:miniTurbo · kart:boost · kart:hit · kart:wallBump · kart:jump · kart:land · kart:bump
 item:pickup · item:roulette · item:got · item:use · item:hit · item:explode · item:lightning
 game:state {state}  ('title'|'select'|'intro'|'countdown'|'racing'|'finished'|'paused')
+phone:status {status}  ('off'|'connecting'|'waiting'|'paired'|'away'|'offline'|'error') · phone:lost (a paired phone is gone)
